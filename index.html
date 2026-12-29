@@ -69,7 +69,7 @@ details{color:var(--dim)}summary{cursor:pointer;padding:10px 0}pre{white-space:p
  <label>Preset<select id="dS"></select></label>
  <label>Name<input id="dN" maxlength="20" autocomplete="off"></label>
  <label>Alert when it reaches (°C)<input id="dH" type="number" inputmode="decimal" step="any" min="-30" max="300"></label>
- <label>Also warn this many minutes before<input id="dP" type="number" inputmode="numeric" step="1" min="1" max="240" placeholder="for example 10"></label>
+ <label>Also warn this many minutes before<input id="dP" type="number" inputmode="numeric" step="1" min="1" max="240" placeholder="for example 5"></label>
  <label>Alert when it drops to (°C)<input id="dL" type="number" inputmode="decimal" step="any" min="-30" max="300"></label>
  <label class="chk"><input type="checkbox" id="dA">This probe measures the grill air. Makes the estimates more accurate.</label>
  <p>Leave a field empty for no alert. The drop alert starts working once the probe has been warmer than that.</p>
@@ -82,7 +82,7 @@ ${nt}`;Ze.test(B)&&(We(j),j=setTimeout(Ce,Eu),Xe(j))},Oe=()=>{h.iceGatheringStat
 </script>
 <script>
 "use strict";
-const VERSION="0.3.1", $=id=>document.getElementById(id), Q=new URLSearchParams(location.search);
+const VERSION="0.3.2", $=id=>document.getElementById(id), Q=new URLSearchParams(location.search);
 let DEMO=Q.has("demo"); const LOCAL=Q.get("net")==="local";
 $("ver").textContent="v"+VERSION+(DEMO?" demo":"");
 const lines=[]; function log(m){ lines.unshift(new Date().toLocaleTimeString()+" "+m); lines.length=Math.min(lines.length,80); $("log").textContent=lines.join("\n"); }
@@ -340,7 +340,8 @@ function fillPre(sel){ const e=$("dS"); e.textContent=""; const add=(par,v,x)=>{
   const grp=(n,l,k)=>{ if(!l.length) return; const g=document.createElement("optgroup"); g.label=n; l.forEach((q,j)=>add(g,k+j,q[0]+"  "+(q[2]!=null?q[2]+"–":"")+q[1]+"°")); e.append(g); };
   grp("My presets",S.mine,"m"); grp("Ready-made",PRE,"p"); e.value=sel||""; preBtn(); }
 function preBtn(){ $("dM").textContent=$("dS").value[0]==="m"?"Delete this preset":"Save as my preset"; }
-$("dS").onchange=e=>{ const v=e.target.value; preBtn(); if(!v) return; const q=(v[0]==="m"?S.mine:PRE)[+v.slice(1)]; $("dN").value=q[0]; $("dH").value=q[1]; $("dL").value=q[2]??""; $("dA").checked=q[2]!=null; };
+$("dS").onchange=e=>{ const v=e.target.value; preBtn(); if(!v) return; const q=(v[0]==="m"?S.mine:PRE)[+v.slice(1)]; $("dN").value=q[0]; $("dH").value=q[1]; $("dL").value=q[2]??""; $("dA").checked=q[2]!=null;
+  if(q[2]!=null) $("dP").value=""; else if(!$("dP").value) $("dP").value=5; };   // meat: early warning 5 min before, unless already set
 $("dM").onclick=()=>{ const v=$("dS").value; if(v[0]==="m"){ S.mine.splice(+v.slice(1),1); save(); fillPre(); return; }
   const n=$("dN").value.trim(), h=$("dH").value.trim(), l=$("dL").value.trim(); if(!n||h===""||!$("dH").checkValidity()||!$("dL").checkValidity()){ $("dM").textContent="Fill in a name and a target first"; return; }
   const q=[n,Number(h),l===""?null:Number(l)], j=S.mine.findIndex(x=>x[0]===n); if(j<0) S.mine.push(q); else S.mine[j]=q; save(); fillPre("m"+(j<0?S.mine.length-1:j)); };
