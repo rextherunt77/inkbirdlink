@@ -68,11 +68,11 @@ details{color:var(--dim)}summary{cursor:pointer;padding:10px 0}pre{white-space:p
 <dialog id="dlg"><form method="dialog"><h2 id="dT"></h2>
  <label>Preset<select id="dS"></select></label>
  <label>Name<input id="dN" maxlength="20" autocomplete="off"></label>
- <label>Alert when it reaches (°C)<input id="dH" type="number" inputmode="decimal" step="any" min="-30" max="300"></label>
- <label>Also warn this many minutes before<input id="dP" type="number" inputmode="numeric" step="1" min="1" max="240" placeholder="for example 5"></label>
- <label>Alert when it drops to (°C)<input id="dL" type="number" inputmode="decimal" step="any" min="-30" max="300"></label>
- <label class="chk"><input type="checkbox" id="dA">This probe measures the grill air. Makes the estimates more accurate.</label>
- <p>Leave a field empty for no alert. The drop alert starts working once the probe has been warmer than that.</p>
+ <label><span id="lH">Alert when it reaches (°C)</span><input id="dH" type="number" inputmode="decimal" step="any" min="-30" max="300"></label>
+ <label id="lP">Also warn this many minutes before<input id="dP" type="number" inputmode="numeric" step="1" min="1" max="240" placeholder="for example 5"></label>
+ <label><span id="lL">Alert when it drops to (°C)</span><input id="dL" type="number" inputmode="decimal" step="any" min="-30" max="300"></label>
+ <label class="chk"><input type="checkbox" id="dA">This probe measures the temperature inside the smoker</label>
+ <p id="dX"></p>
  <button type="button" id="dM" style="width:100%;margin-bottom:10px">Save as my preset</button>
  <div class="row"><button value="x" formnovalidate>Cancel</button><button value="ok" class="main">Save</button></div></form></dialog>
 </main>
@@ -82,7 +82,7 @@ ${nt}`;Ze.test(B)&&(We(j),j=setTimeout(Ce,Eu),Xe(j))},Oe=()=>{h.iceGatheringStat
 </script>
 <script>
 "use strict";
-const VERSION="0.3.2", $=id=>document.getElementById(id), Q=new URLSearchParams(location.search);
+const VERSION="0.3.3", $=id=>document.getElementById(id), Q=new URLSearchParams(location.search);
 let DEMO=Q.has("demo"); const LOCAL=Q.get("net")==="local";
 $("ver").textContent="v"+VERSION+(DEMO?" demo":"");
 const lines=[]; function log(m){ lines.unshift(new Date().toLocaleTimeString()+" "+m); lines.length=Math.min(lines.length,80); $("log").textContent=lines.join("\n"); }
@@ -125,13 +125,14 @@ function drawChart(){
   const have=[0,1,2,3].filter(i=>rows.some(r=>r[i+1]!==null)); $("chart").hidden=!have.length||rows.length<2; if($("chart").hidden) return;
   const ok=have.filter(i=>live&&temps[i]!==null&&eta[i]&&eta[i].s==="ok");
   const x0=Math.min(rows[0][0],now-6e5), x1=Math.max(now+(now-x0)*.05,...ok.map(i=>now+eta[i].m*6e4*1.04));
-  const all=rows.flatMap(r=>r.slice(1).filter(v=>v!==null)).concat(ok.map(i=>probes[i].hi)); let lo=Math.min(...all), hi=Math.max(...all);
+  const all=rows.flatMap(r=>r.slice(1).filter(v=>v!==null)).concat(ok.map(i=>probes[i].hi),...have.filter(i=>probes[i].air).map(i=>[probes[i].lo,probes[i].hi].filter(v=>v!==null))); let lo=Math.min(...all), hi=Math.max(...all);
   const nice=(span,n,st)=>st.find(q=>span/q<=n)||st[st.length-1], ys=nice(Math.max(hi-lo,8),4,[2,5,10,20,25,50,100]); lo=Math.floor(lo/ys)*ys; hi=Math.ceil(hi/ys)*ys; if(hi===lo) hi+=ys;
   const W=Math.max(260,$("plot").clientWidth||320), H=230, L=36, R=10, T=20, B=24, X=x=>L+(x-x0)/(x1-x0)*(W-L-R), Y=v=>T+(hi-v)/(hi-lo)*(H-T-B), f=n=>n.toFixed(1);
   let g=""; for(let v=lo;v<=hi+.01;v+=ys) g+=`<line x1="${L}" x2="${W-R}" y1="${f(Y(v))}" y2="${f(Y(v))}" stroke="#43392f"/><text x="${L-6}" y="${f(Y(v)+4)}" text-anchor="end">${v}°</text>`;
   const xs=nice((x1-x0)/6e4,W<450?4:6,[5,10,15,30,60,120,180,240,360,720])*6e4, off=new Date().getTimezoneOffset()*6e4;
   for(let x=Math.ceil((x0-off)/xs)*xs+off;x<=x1;x+=xs) if(X(x)<W-22&&X(x)>L+8) g+=`<text x="${f(X(x))}" y="${H-6}" text-anchor="middle">${hm(x)}</text>`;
   g+=`<line x1="${f(X(now))}" x2="${f(X(now))}" y1="${T}" y2="${H-B}" stroke="#b9aa9a" stroke-width="1"/><text x="${f(Math.min(X(now),W-R-14))}" y="12" text-anchor="middle">now</text>`;
+  for(const i of have){ const p=probes[i]; if(p.air&&p.lo!==null&&p.hi>p.lo) g+=`<rect class="k${i} band" x="${L}" width="${W-L-R}" y="${f(Y(p.hi))}" height="${f(Y(p.lo)-Y(p.hi))}" fill="var(--c)" opacity=".16"/>`; }
   for(const i of have){
     let d="", pen=false; for(const q of rows){ const v=q[i+1]; if(v===null){ pen=false; continue; } d+=(pen?"L":"M")+f(X(q[0]))+" "+f(Y(v)); pen=true; }
     g+=`<path class="k${i}" d="${d}" fill="none" stroke="var(--c)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>`;
@@ -196,7 +197,7 @@ function checkAlarms(){
     if(a==="lo"&&(p.lo===null||t>p.lo+2)) a="";
     if(!a&&p.hi!==null&&t>=p.hi) a="hi";
     if(!a&&p.lo!==null&&armed[i]&&t<=p.lo) a="lo";
-    if(a!==al[i]){ al[i]=a; ack[i]=false; if(a){ log("alarm "+p.n+" "+t); push(p.n+(a==="hi"?" reached ":" dropped to ")+t.toFixed(1)+" °C"); publish(); } }
+    if(a!==al[i]){ al[i]=a; ack[i]=false; if(a){ log("alarm "+p.n+" "+t); push(p.air?alText(p,a)+": "+t.toFixed(1)+" °C":p.n+(a==="hi"?" reached ":" dropped to ")+t.toFixed(1)+" °C"); publish(); } }
   }
 }
 function setProbe(i,o){
@@ -318,7 +319,7 @@ function paint(){
   if(!role) return; const now=Date.now(), stale=!lastRead||now-lastRead>15000;
   $("probes").classList.toggle("stale",stale);
   cards.forEach((c,i)=>{ const p=probes[i], t=temps[i], [n,T,s]=c.children; n.textContent=p.n; T.textContent=t===null?"–":t.toFixed(1)+"°";
-    const goal=[p.hi!==null?"↑ "+p.hi+"°":"",p.lo!==null?"↓ "+p.lo+"°":"",rate[i]!==null&&!stale?(rate[i]>=0?"+":"−")+Math.abs(Math.round(rate[i]*60))+"°/h":""].filter(Boolean).join("  ")||(p.air?"Grill air":"Tap to set an alert");
+    const goal=[p.air&&p.hi!==null&&p.lo!==null?"OK "+p.lo+"–"+p.hi+"°":p.hi!==null?"↑ "+p.hi+"°":"",!(p.air&&p.hi!==null)&&p.lo!==null?"↓ "+p.lo+"°":"",rate[i]!==null&&!stale?(rate[i]>=0?"+":"−")+Math.abs(Math.round(rate[i]*60))+"°/h":""].filter(Boolean).join("  ")||(p.air?"Inside the smoker":"Tap to set an alert");
     const x=t!==null&&!stale&&eta[i]?"\n"+etaText(eta[i]):"";
     s.style.whiteSpace="pre-line"; s.textContent=(t===null&&!stale?"No probe":goal)+x; c.classList.toggle("al",!!al[i]); });
   drawChart();
@@ -333,20 +334,26 @@ function paint(){
   }
 }
 let tries=0;
+function airUi(){ const a=$("dA").checked; $("lH").textContent=a?"Too hot above (°C)":"Alert when it reaches (°C)"; $("lL").textContent=a?"Too cold below (°C)":"Alert when it drops to (°C)"; $("lP").hidden=a;
+  $("dX").textContent=a?"You get an alert when the smoker leaves this range. The cold alert starts once it has warmed up to the range. This probe also makes the ready times more accurate.":"Leave a field empty for no alert. The drop alert starts working once the probe has been warmer than that."; }
+$("dA").onchange=airUi;
+const alText=(p,a)=>p.air?p.n+(a==="hi"?" is too hot":" is too cold"):p.n+(a==="hi"?" reached "+p.hi:" dropped to "+p.lo)+" °C";
 /* ---------- presets: name, target, and for smoking also a lower limit (those measure the grill air) ---------- */
-const PRE=[["Joulukinkku",72],["Hirvi",60],["Lamb, rare",49],["Pork",63],["Chicken",74],["Turkey",74],["Fish",63],["Hamburger",75],["BBQ smoke",110,102],["Hot smoke",80,52],["Cold smoke",30,20]];
+const PRE=[["Smoker",160,90],["Joulukinkku",72],["Hirvi",60],["Lamb, rare",49],["Pork",63],["Chicken",74],["Turkey",74],["Fish",63],["Hamburger",75],["BBQ smoke",110,102],["Hot smoke",80,52],["Cold smoke",30,20]];
 if(!Array.isArray(S.mine)) S.mine=[];
 function fillPre(sel){ const e=$("dS"); e.textContent=""; const add=(par,v,x)=>{ const o=document.createElement("option"); o.value=v; o.textContent=x; par.append(o); }; add(e,"","Choose a preset");
   const grp=(n,l,k)=>{ if(!l.length) return; const g=document.createElement("optgroup"); g.label=n; l.forEach((q,j)=>add(g,k+j,q[0]+"  "+(q[2]!=null?q[2]+"–":"")+q[1]+"°")); e.append(g); };
   grp("My presets",S.mine,"m"); grp("Ready-made",PRE,"p"); e.value=sel||""; preBtn(); }
 function preBtn(){ $("dM").textContent=$("dS").value[0]==="m"?"Delete this preset":"Save as my preset"; }
 $("dS").onchange=e=>{ const v=e.target.value; preBtn(); if(!v) return; const q=(v[0]==="m"?S.mine:PRE)[+v.slice(1)]; $("dN").value=q[0]; $("dH").value=q[1]; $("dL").value=q[2]??""; $("dA").checked=q[2]!=null;
-  if(q[2]!=null) $("dP").value=""; else if(!$("dP").value) $("dP").value=5; };   // meat: early warning 5 min before, unless already set
+  if(q[2]!=null) $("dP").value=""; else if(!$("dP").value) $("dP").value=5; airUi(); };   // meat: early warning 5 min before, unless already set
+$("dlg").querySelector("button.main").onclick=e=>{ const h=$("dH").value, l=$("dL").value, bad=$("dA").checked&&h!==""&&l!==""&&Number(l)>=Number(h); $("dL").setCustomValidity(bad?"The lower limit must be below the upper limit":""); };
+$("dL").oninput=$("dH").oninput=()=>$("dL").setCustomValidity("");
 $("dM").onclick=()=>{ const v=$("dS").value; if(v[0]==="m"){ S.mine.splice(+v.slice(1),1); save(); fillPre(); return; }
   const n=$("dN").value.trim(), h=$("dH").value.trim(), l=$("dL").value.trim(); if(!n||h===""||!$("dH").checkValidity()||!$("dL").checkValidity()){ $("dM").textContent="Fill in a name and a target first"; return; }
   const q=[n,Number(h),l===""?null:Number(l)], j=S.mine.findIndex(x=>x[0]===n); if(j<0) S.mine.push(q); else S.mine[j]=q; save(); fillPre("m"+(j<0?S.mine.length-1:j)); };
-async function edit(i){ const p=probes[i], d=$("dlg"); $("dT").textContent="Probe "+(i+1); fillPre(); $("dN").value=p.n; $("dH").value=p.hi??""; $("dL").value=p.lo??""; $("dP").value=p.pre??""; $("dA").checked=!!p.air; d.returnValue=""; d.showModal();
-  d.onclose=()=>{ if(d.returnValue!=="ok") return; const f=e=>e.value.trim()===""?null:Number(e.value), o={n:$("dN").value,hi:f($("dH")),lo:f($("dL")),pre:f($("dP")),air:$("dA").checked};
+async function edit(i){ const p=probes[i], d=$("dlg"); $("dT").textContent="Probe "+(i+1); fillPre(); $("dN").value=p.n; $("dH").value=p.hi??""; $("dL").value=p.lo??""; $("dP").value=p.pre??""; $("dA").checked=!!p.air; airUi(); d.returnValue=""; d.showModal();
+  d.onclose=()=>{ if(d.returnValue!=="ok") return; const f=e=>e.value.trim()===""?null:Number(e.value); const o={n:$("dN").value,hi:f($("dH")),lo:f($("dL")),pre:$("dA").checked?null:f($("dP")),air:$("dA").checked};
     if(role==="grill") setProbe(i,o); else if(net&&host){ net.send("set",{i,p:o},host); } else alert("Not connected to the grill phone, so the alert was not saved."); }; }
 setInterval(()=>{
   if(!role) return; const now=Date.now();
@@ -355,7 +362,7 @@ setInterval(()=>{
     if(net) net.send("hello",{v:1},host||undefined);
     if(now-Math.max(lastSt,joinedAt)>20000){ tries++; log("no contact, joining again"); rejoin(); } else if(lastSt>joinedAt) tries=0;
   }
-  const on=al.map((a,i)=>a&&!ack[i]?probes[i].n+(a==="hi"?" reached "+probes[i].hi:" dropped to "+probes[i].lo)+" °C":"").filter(Boolean).join(", ");
+  const on=al.map((a,i)=>a&&!ack[i]?alText(probes[i],a):"").filter(Boolean).join(", ");
   let msg=on; if(role==="view"&&lastSt&&(now-lastSt>60000||!lastRead||now-lastRead>60000)) msg=msg||"No readings from the grill";
   if(msg){ beep(); try{ navigator.vibrate&&navigator.vibrate([300,150,300]); }catch(e){} if(msg!==noted&&role==="view") note(msg); }
   noted=msg; headUi(); paint();
