@@ -21,6 +21,7 @@ button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid 
 #status{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
 .st{display:flex;gap:10px;align-items:baseline}.st:before{content:"";flex:none;width:10px;height:10px;border-radius:50%;background:var(--dim)}
 .st.ok:before{background:var(--ok)}.st.bad:before{background:var(--bad)}
+#age{font-size:15px;color:var(--dim);margin:0 0 8px;font-variant-numeric:tabular-nums}#age.old{color:var(--hot);font-weight:600}
 #probes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:14px}
 .p{text-align:left;display:block;width:100%;padding:12px 14px;border-radius:16px;font-weight:400}
 .p .n{color:var(--dim);font-size:15px;display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -53,6 +54,7 @@ details{color:var(--dim)}summary{cursor:pointer;padding:10px 0}pre{white-space:p
  <button id="btAll" style="width:100%;margin-bottom:14px">Not in the list? Show all Bluetooth devices</button>
  <div class="box" id="head" role="alert" style="border-color:var(--hot);font-weight:600" hidden></div>
  <button class="main" id="hush" style="width:100%;margin-bottom:14px" hidden>Silence alarm</button>
+ <div id="age" hidden></div>
  <div id="probes"></div>
  <div class="box" id="chart" hidden><div id="read"></div><div id="plot"></div><p style="font-size:14px;margin:4px 0 6px">Solid line: measured. Dashed: prediction.</p></div>
  <div class="box" id="shareBox"><h2>Code for your own phone</h2><div class="code" id="code"></div><p>Anyone with this code can see the temperatures and change the alarms.</p>
@@ -82,7 +84,7 @@ ${nt}`;Ze.test(B)&&(We(j),j=setTimeout(Ce,Eu),Xe(j))},Oe=()=>{h.iceGatheringStat
 </script>
 <script>
 "use strict";
-const VERSION="0.3.3", $=id=>document.getElementById(id), Q=new URLSearchParams(location.search);
+const VERSION="0.3.4", $=id=>document.getElementById(id), Q=new URLSearchParams(location.search);
 let DEMO=Q.has("demo"); const LOCAL=Q.get("net")==="local";
 $("ver").textContent="v"+VERSION+(DEMO?" demo":"");
 const lines=[]; function log(m){ lines.unshift(new Date().toLocaleTimeString()+" "+m); lines.length=Math.min(lines.length,80); $("log").textContent=lines.join("\n"); }
@@ -314,7 +316,10 @@ async function note(text){ try{ if(Notification.permission==="granted"){ const r
 /* ---------- screen ---------- */
 const cards=[0,1,2,3].map(i=>{ const b=document.createElement("button"); b.className="p"; for(const c of ["n","t","s"]){ const s=document.createElement("span"); s.className=c; b.append(s); } b.onclick=()=>edit(i); $("probes").append(b); return b; });
 function stat(n,cls,text){ const e=$("s"+n), c="st "+cls; if(e.className!==c) e.className=c; if(e.textContent!==text) e.textContent=text; }
-const ago=ms=>{ const s=Math.round(ms/1000); return s<90?s+" s":Math.round(s/60)+" min"; };
+const ago=ms=>{ const s=Math.max(0,Math.floor(ms/1000)), m=Math.floor(s/60); return s<90?s+" s":m<60?m+" min":Math.floor(m/60)+" h "+m%60+" min"; };
+function ageUi(){ const e=$("age"); e.hidden=!role||!lastRead; if(e.hidden) return; const d=Date.now()-lastRead;
+  e.textContent="Temperatures read "+ago(d)+" ago"+(d>15000?", at "+hm(lastRead):""); e.classList.toggle("old",d>15000); }
+setInterval(ageUi,1000);
 function paint(){
   if(!role) return; const now=Date.now(), stale=!lastRead||now-lastRead>15000;
   $("probes").classList.toggle("stale",stale);
@@ -322,7 +327,7 @@ function paint(){
     const goal=[p.air&&p.hi!==null&&p.lo!==null?"OK "+p.lo+"–"+p.hi+"°":p.hi!==null?"↑ "+p.hi+"°":"",!(p.air&&p.hi!==null)&&p.lo!==null?"↓ "+p.lo+"°":"",rate[i]!==null&&!stale?(rate[i]>=0?"+":"−")+Math.abs(Math.round(rate[i]*60))+"°/h":""].filter(Boolean).join("  ")||(p.air?"Inside the smoker":"Tap to set an alert");
     const x=t!==null&&!stale&&eta[i]?"\n"+etaText(eta[i]):"";
     s.style.whiteSpace="pre-line"; s.textContent=(t===null&&!stale?"No probe":goal)+x; c.classList.toggle("al",!!al[i]); });
-  drawChart();
+  drawChart(); ageUi();
   $("hush").hidden=!al.some((a,i)=>a&&!ack[i]);
   if(role==="grill"){
     if(btOn) stat(1,"ok","Thermometer connected"); else if(BT.want) stat(1,"bad",BT.why?"Trying again. Last problem: "+BT.why:"Connecting to the thermometer…"); else if(!$("s1").textContent) stat(1,"","Thermometer not connected");
@@ -330,7 +335,7 @@ function paint(){
     const k=Object.values(seen).filter(x=>now-x<20000).length; stat(2,k?"ok":"",k?k+(k===1?" phone":" phones")+" watching":"No phone watching yet");
   }else{
     const live=host&&now-lastSt<12000; stat(1,live?"ok":"bad",live?"Connected to the grill phone":lastSt?"Lost the grill phone, trying again…":now-joinedAt>40000||tries>1?"Can't reach the grill phone. Check that its screen is on. Some networks block direct links, so also try another one.":"Looking for the grill phone…");
-    stat(2,!lastRead?"":stale||!btOn?"bad":"ok",!lastRead?"No readings yet":stale||!btOn?"Thermometer not connected. Last reading "+ago(now-lastRead)+" ago":"Readings are live");
+    stat(2,!lastRead?"":stale||!btOn?"bad":"ok",!lastRead?"No readings yet":stale||!btOn?!live?"Temperatures are not updating":btOn?"No new readings from the thermometer":"Thermometer not connected":"Readings are live");
   }
 }
 let tries=0;
